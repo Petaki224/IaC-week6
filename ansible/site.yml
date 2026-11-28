@@ -1,0 +1,30 @@
+---
+- name: Wacht tot cloud-init klaar is
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wacht op SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Wacht op cloud-init
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+
+- name: Docker op web en db
+  hosts: web:db
+  become: true
+  roles:
+    - petaki224.role_docker
+
+- name: MariaDB in Azure
+  hosts: db
+  become: true
+  roles:
+    - petaki224.role_compose
+
+- name: WordPress op Proxmox, met de database in Azure
+  hosts: web
+  become: true
+  roles:
+    - petaki224.role_compose

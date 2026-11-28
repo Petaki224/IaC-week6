@@ -1,0 +1,26 @@
+[web]
+%{ for name, ip in proxmox ~}
+${name} ansible_host=${ip}
+%{ endfor ~}
+
+[db]
+db-1 ansible_host=${azure["db-1"]}
+
+[basis]
+vm-2 ansible_host=${azure["vm-2"]}
+
+[proxmox:children]
+web
+
+[azure:children]
+db
+basis
+
+[proxmox:vars]
+ansible_ssh_private_key_file=~/.ssh/homelab
+
+[azure:vars]
+ansible_ssh_private_key_file=~/.ssh/azure
+
+[all:vars]
+ansible_user=iac

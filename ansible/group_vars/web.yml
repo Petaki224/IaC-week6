@@ -1,0 +1,15 @@
+---
+# WordPress op Proxmox gebruikt de database op db-1 in Azure (hybrid cloud)
+compose_project: wordpress
+compose_content: |
+  services:
+    wordpress:
+      image: docker.io/library/wordpress:6
+      restart: unless-stopped
+      environment:
+        WORDPRESS_DB_HOST: "{{ hostvars['db-1'].ansible_host }}:3306"
+        WORDPRESS_DB_USER: wordpress
+        WORDPRESS_DB_PASSWORD: "{{ db_password }}"
+        WORDPRESS_DB_NAME: wordpress
+      ports:
+        - "80:80"

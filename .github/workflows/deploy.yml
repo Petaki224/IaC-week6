@@ -1,0 +1,85 @@
+# Volledige deployment bij push: test -> infra (Terraform) -> config (Ansible) -> test app
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  TF_VAR_pm_api_token: ${{ secrets.PM_API_TOKEN }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+jobs:
+  check:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - name: Terraform fmt
+        working-directory: terraform
+        run: terraform fmt -check -recursive
+      - name: Terraform validate
+        working-directory: terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+      - name: tflint
+        working-directory: terraform
+        run: |
+          tflint --init
+          tflint
+      - name: Ansible syntax check
+        working-directory: ansible
+        run: |
+          ansible-galaxy role install -r requirements.yml --force
+          ansible-playbook site.yml --syntax-check
+
+  infra:
+    needs: check
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - name: Homelab IP voor de Azure firewall
+        run: echo "TF_VAR_home_cidr=$(curl -s -4 ifconfig.me)/32" >> "$GITHUB_ENV"
+      - name: Terraform apply
+        run: |
+          mkdir -p /home/evius/terraform-state
+          terraform init
+          terraform apply -auto-approve
+
+  config:
+    needs: infra
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory uit Terraform
+        run: |
+          cd terraform && terraform init > /dev/null
+          terraform output -raw inventory > ../ansible/inventory.ini
+          cat ../ansible/inventory.ini
+      - name: Ansible
+        working-directory: ansible
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          ansible-galaxy role install -r requirements.yml --force
+          ansible-playbook site.yml -e "db_password=$DB_PASSWORD"
+
+  test:
+    needs: config
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: WordPress antwoordt (en bereikt dus de database in Azure)
+        run: |
+          cd terraform && terraform init > /dev/null
+          for ip in $(terraform output -raw inventory | awk '/^wp-/ {sub("ansible_host=", "", $2); print $2}'); do
+            echo "Test http://$ip"
+            curl -sf -o /dev/null --retry 10 --retry-delay 6 --retry-all-errors "http://$ip/wp-admin/install.php"
+          done

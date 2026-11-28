@@ -1,0 +1,5 @@
+---
+# Eigen roles op Ansible Galaxy
+roles:
+  - name: petaki224.role_docker
+  - name: petaki224.role_compose

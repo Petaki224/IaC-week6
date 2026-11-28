@@ -1,0 +1,18 @@
+---
+compose_project: mariadb
+compose_content: |
+  services:
+    mariadb:
+      image: docker.io/library/mariadb:11
+      restart: unless-stopped
+      environment:
+        MARIADB_DATABASE: wordpress
+        MARIADB_USER: wordpress
+        MARIADB_PASSWORD: "{{ db_password }}"
+        MARIADB_ROOT_PASSWORD: "{{ db_password }}"
+      ports:
+        - "3306:3306"
+      volumes:
+        - db:/var/lib/mysql
+  volumes:
+    db:
